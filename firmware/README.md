@@ -4,15 +4,74 @@ Projeto PlatformIO (ESP-IDF) para o ESP32: rede WiFi, `http://192.168.4.1/ca.crt
 
 ## Compilar e gravar
 
-1. Copie `src/config.example.h` para `src/config.h` e defina a senha do WiFi.
-2. Gere os certificados, a partir da raiz do repositório:
+Os comandos são para PowerShell, no Windows, e rodam a partir da raiz do repositório.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\gen-certs.ps1
-   ```
+### Pré-requisitos
 
-3. Grave, ajustando a porta:
+- [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html) ou a extensão PlatformIO IDE do VS Code. O ESP-IDF e o compilador são baixados na primeira compilação, que precisa de internet e demora mais.
+- [Git para Windows](https://git-scm.com/download/win), que traz o `openssl` usado nos certificados.
+- ESP32 original ligado por um cabo USB de dados. Se nenhuma porta aparecer, instale o driver do conversor USB-serial da placa (em geral CP210x ou CH340).
 
-   ```powershell
-   & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d firmware -t upload --upload-port COM16
-   ```
+O `pio` normalmente não fica no `PATH`. Crie um atalho, válido para o terminal aberto:
+
+```powershell
+Set-Alias pio "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
+```
+
+### 1. Configurar o WiFi (só na primeira vez)
+
+```powershell
+Copy-Item firmware\src\config.example.h firmware\src\config.h
+```
+
+Edite `firmware\src\config.h` e defina `WIFI_AP_PASSWORD`, com 8 a 63 caracteres. Sem isso a compilação falha.
+
+### 2. Gerar os certificados (só na primeira vez)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\gen-certs.ps1
+```
+
+O script cria a CA em `tools\ca\` e os arquivos do ESP32 em `firmware\certs\`. Ambas as pastas ficam fora do Git. Guarde `tools\ca\`: com uma CA nova, o celular precisa instalar o certificado outra vez. Para renovar o certificado do servidor (vale 825 dias), rode o script de novo e grave o firmware.
+
+### 3. Compilar
+
+```powershell
+pio run -d firmware
+```
+
+Termina com `SUCCESS`. Este passo não precisa da placa.
+
+### 4. Gravar no ESP32
+
+Descubra a porta:
+
+```powershell
+pio device list
+```
+
+Grave, trocando `COM16` pela porta da sua placa:
+
+```powershell
+pio run -d firmware -t upload --upload-port COM16
+```
+
+O comando recompila o que mudou antes de gravar.
+
+### 5. Acompanhar o log serial
+
+```powershell
+pio device monitor -d firmware --port COM16
+```
+
+A velocidade (115200) vem do `platformio.ini`. Saia com `Ctrl+C`.
+
+### Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| `Failed to connect to ESP32` ao gravar | Segure o botão `BOOT` da placa quando aparecer `Connecting...` e solte quando a gravação começar. |
+| Porta ocupada ou acesso negado | Feche o monitor serial e outros programas que usem a porta. |
+| `Defina WIFI_AP_PASSWORD` | Revise a senha no `config.h` (passo 1). |
+| Erro sobre `certs/ca.crt` ou `server.key` | Gere os certificados (passo 2). |
+| Mudança no `sdkconfig.defaults` sem efeito | Apague `firmware\sdkconfig.esp32dev` e compile de novo. |

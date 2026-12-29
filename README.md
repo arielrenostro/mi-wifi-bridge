@@ -22,6 +22,10 @@ Dispositivo  <-- Bluetooth SPP -->  ESP32  <-- WiFi (wss) -->  aplicação no ce
 
 ESP32 original (testado com o ESP32-D0WD-V3, 4 MB de flash). S2, S3, C3 e C6 não têm Bluetooth Clássico.
 
+## Compilar e gravar
+
+Veja o passo a passo em [firmware/README.md](firmware/README.md#compilar-e-gravar).
+
 ## Documentação
 
 - [ADR 0001: Protocolo WebSocket](docs/adr/0001-protocolo-websocket.md)
