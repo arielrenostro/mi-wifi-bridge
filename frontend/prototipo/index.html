@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mi-wifi-bridge: controle de teste</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 34rem; padding: 1rem; }
+    h2 { font-size: 1rem; margin: 1.5rem 0 .25rem; }
+    button, input[type=text] { font-size: 1rem; padding: .6rem; }
+    button { margin: .25rem .25rem 0 0; }
+    input[type=text] { box-sizing: border-box; width: 100%; }
+    #devices button { display: block; width: 100%; text-align: left; }
+    #status { font-weight: bold; }
+    pre { background: #111; color: #eee; padding: .75rem; white-space: pre-wrap; word-break: break-all;
+          height: 12rem; overflow-y: auto; font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <h1>Controle de teste</h1>
+  <p>Entre na rede do ESP32 com a <a href="http://192.168.4.1/ca.crt">CA local</a> instalada.</p>
+  <p id="status">sem contato com o ESP32</p>
+  <button id="reconnect" hidden>Reconectar (outro cliente assumiu)</button>
+
+  <div>
+    <button data-cmd="scan">Buscar</button>
+    <button data-cmd="disconnect">Desconectar</button>
+    <button data-cmd="forget">Esquecer</button>
+    <button data-cmd="get_state">Estado</button>
+  </div>
+  <div id="devices"></div>
+
+  <div id="pair" hidden>
+    <h2>Pareamento</h2>
+    <p id="pairText"></p>
+    <input type="text" id="pin" placeholder="PIN" maxlength="16" hidden>
+    <button id="accept">Aceitar</button>
+    <button id="reject">Recusar</button>
+  </div>
+
+  <h2>Terminal</h2>
+  <input type="text" id="data" placeholder="dados a enviar" autocomplete="off" autocapitalize="off">
+  <label><input type="checkbox" id="hex"> hexadecimal</label>
+  <label><input type="checkbox" id="newline" checked> enviar CR+LF (texto)</label>
+  <button id="send">Enviar</button>
+  <pre id="terminal"></pre>
+
+  <h2>Mensagens</h2>
+  <pre id="log"></pre>
+
+  <script>
+    const URL_WS = 'wss://192.168.4.1/ws';
+    const $ = (id) => document.getElementById(id);
+    const devices = new Map();
+    const decoder = new TextDecoder();
+    let socket;
+    let pairKind;
+
+    function append(id, text) {
+      const el = $(id);
+      el.textContent = (el.textContent + text).slice(-8000);
+      el.scrollTop = el.scrollHeight;
+    }
+    const log = (text) => append('log', new Date().toLocaleTimeString() + '  ' + text + '\n');
+    const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(' ');
+
+    function send(message) {
+      if (socket?.readyState !== WebSocket.OPEN) return log('sem conexão com o ESP32');
+      socket.send(JSON.stringify(message));
+      log('→ ' + JSON.stringify({ ...message, pin: message.pin && '***' }));
+    }
+
+    function renderDevices() {
+      $('devices').replaceChildren(...[...devices.values()].map((d) => {
+        const button = document.createElement('button');
+        button.textContent = `${d.name || '(sem nome)'}  ${d.address}  ${d.rssi ?? ''}`;
+        button.onclick = () => send({ type: 'connect', address: d.address });
+        return button;
+      }));
+    }
+
+    function showPairing(m) {
+      pairKind = m.kind;
+      const needsInput = m.kind === 'pin' || m.kind === 'passkey_entry';
+      $('pair').hidden = false;
+      $('pin').hidden = !needsInput;
+      $('pin').value = '';
+      $('accept').hidden = m.kind === 'passkey_display';
+      $('pairText').textContent = {
+        confirm: `O código ${m.code} é o mesmo no dispositivo?`,
+        passkey_display: `Digite ${m.code} no dispositivo.`,
+        passkey_entry: 'Informe o número exibido pelo dispositivo.',
+        pin: 'Informe o PIN do dispositivo.',
+      }[m.kind];
+    }
+
+    function onEvent(m) {
+      if (m.type === 'state') {
+        const who = m.device ? ` ${m.device.name || m.device.address}` : '';
+        const retry = m.retry_in_ms !== undefined ? ` (nova tentativa em ${Math.round(m.retry_in_ms / 1000)} s)` : '';
+        $('status').textContent = m.state + who + retry;
+        if (m.state !== 'pairing') $('pair').hidden = true;
+        if (m.state === 'scanning') { devices.clear(); renderDevices(); }
+      } else if (m.type === 'scan_result') {
+        devices.set(m.address, { ...devices.get(m.address), ...m });
+        renderDevices();
+      } else if (m.type === 'pair_request') {
+        showPairing(m);
+      }
+    }
+
+    function connect() {
+      $('reconnect').hidden = true;
+      socket = new WebSocket(URL_WS);
+      socket.binaryType = 'arraybuffer';
+      socket.onopen = () => log('WebSocket conectado');
+      socket.onmessage = (event) => {
+        if (typeof event.data === 'string') {
+          log('← ' + event.data);
+          onEvent(JSON.parse(event.data));
+        } else {
+          const bytes = new Uint8Array(event.data);
+          append('terminal', $('hex').checked ? toHex(bytes) + ' ' : decoder.decode(bytes, { stream: true }));
+        }
+      };
+      socket.onclose = (event) => {
+        $('status').textContent = 'sem contato com o ESP32';
+        $('pair').hidden = true;
+        log('WebSocket fechado, código ' + event.code);
+        if (event.code === 4000) $('reconnect').hidden = false;
+        else setTimeout(connect, 2000);
+      };
+    }
+
+    document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => send({ type: b.dataset.cmd }); });
+    $('reconnect').onclick = connect;
+    $('accept').onclick = () => {
+      const needsInput = pairKind === 'pin' || pairKind === 'passkey_entry';
+      if (needsInput && !$('pin').value) return log('informe o PIN');
+      send({ type: 'pair_reply', accept: true, ...(needsInput && { pin: $('pin').value }) });
+    };
+    $('reject').onclick = () => send({ type: 'pair_reply', accept: false });
+
+    $('send').onclick = () => {
+      if (socket?.readyState !== WebSocket.OPEN) return log('sem conexão com o ESP32');
+      let bytes;
+      if ($('hex').checked) {
+        const digits = $('data').value.replace(/\s/g, '');
+        if (!/^([0-9a-f]{2})+$/i.test(digits)) return log('hexadecimal inválido');
+        bytes = Uint8Array.from(digits.match(/../g), (h) => parseInt(h, 16));
+      } else {
+        bytes = new TextEncoder().encode($('data').value + ($('newline').checked ? '\r\n' : ''));
+      }
+      for (let i = 0; i < bytes.length; i += 1024) socket.send(bytes.subarray(i, i + 1024));
+      log(`→ ${bytes.length} bytes`);
+    };
+
+    log('origem da página: ' + location.origin);
+    connect();
+  </script>
+</body>
+</html>

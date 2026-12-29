@@ -1,0 +1,12 @@
+# PlatformIO / ESP-IDF
+.pio/
+firmware/sdkconfig
+firmware/sdkconfig.esp32dev
+firmware/sdkconfig.old
+firmware/managed_components/
+
+# Segredos: chaves, certificados e senha do WiFi
+tools/ca/
+firmware/certs/
+firmware/src/config.h
+*.key
