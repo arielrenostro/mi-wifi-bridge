@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mi-wifi-bridge: teste de conexão</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 32rem; padding: 1rem; }
+    button { font-size: 1rem; padding: .75rem; width: 100%; margin-top: .5rem; }
+    pre { background: #111; color: #eee; padding: .75rem; white-space: pre-wrap; min-height: 12rem; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>Teste de conexão</h1>
+  <ol>
+    <li>Carregue esta página com internet e não a feche.</li>
+    <li>Entre na rede WiFi do ESP32.</li>
+    <li>Instale a <a href="http://192.168.4.1/ca.crt">CA local</a> e confie nela.</li>
+    <li>Abra <a href="https://192.168.4.1/" target="_blank" rel="noopener">https://192.168.4.1/</a>: não deve haver aviso de certificado.</li>
+    <li>Volte aqui e toque em Testar.</li>
+  </ol>
+  <button id="test">Testar WebSocket</button>
+  <pre id="log" aria-live="polite"></pre>
+  <script>
+    const URL_WS = 'wss://192.168.4.1/ws';
+    const log = document.getElementById('log');
+    const button = document.getElementById('test');
+    const print = (msg) => { log.textContent += new Date().toLocaleTimeString() + '  ' + msg + '\n'; };
+
+    print('origem da página: ' + location.origin);
+    print('navegador: ' + navigator.userAgent);
+
+    button.addEventListener('click', () => {
+      button.disabled = true;
+      print('abrindo ' + URL_WS);
+      let socket;
+      try {
+        socket = new WebSocket(URL_WS);
+      } catch (error) {
+        print('bloqueado pelo navegador: ' + error.message);
+        button.disabled = false;
+        return;
+      }
+      socket.binaryType = 'arraybuffer';
+      const sent = new Uint8Array([0, 1, 2, 127, 128, 255]);
+      const timeout = setTimeout(() => { print('sem resposta em 10 s'); socket.close(); }, 10000);
+
+      socket.onopen = () => { print('conectado'); socket.send(sent); };
+      socket.onmessage = (event) => {
+        const received = new Uint8Array(event.data);
+        const ok = received.length === sent.length && received.every((b, i) => b === sent[i]);
+        print(ok ? 'SUCESSO: o eco voltou igual' : 'FALHA: eco diferente');
+        socket.close();
+      };
+      socket.onerror = () => print('erro na conexão (certificado, rede ou bloqueio do navegador)');
+      socket.onclose = (event) => {
+        clearTimeout(timeout);
+        print('fechado, código ' + event.code);
+        button.disabled = false;
+      };
+    });
+  </script>
+</body>
+</html>
