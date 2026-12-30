@@ -128,6 +128,18 @@ tools/build.sh monitor /dev/ttyUSB0
 
 A velocidade (115200) vem do `platformio.ini`. Saia com `Ctrl+C`.
 
+## Instalar o certificado no iPhone
+
+Faça uma vez em cada aparelho, e de novo se a CA mudar.
+
+1. Conecte o iPhone à rede WiFi do ESP32.
+2. No Safari, abra `http://192.168.4.1/ca.crt` (com `http`) e permita o download do perfil.
+3. Em **Ajustes**, toque em **Perfil Baixado** (ou em **Geral > VPN e Gerenciamento de Dispositivo**) e instale o perfil.
+4. Em **Ajustes > Geral > Sobre > Ajustes de Confiança de Certificado**, ligue a chave de **mi-wifi-bridge CA**. Sem este passo, o perfil fica instalado, mas o iPhone não confia na CA para HTTPS.
+5. Abra `https://192.168.4.1` no Safari. A página deve mostrar `mi-wifi-bridge: certificado aceito.` sem nenhum aviso.
+
+Se você já tinha aceitado o aviso de conexão não segura, apague antes os dados do site em **Ajustes > Safari > Avançado > Dados dos Sites**, para que a exceção não esconda o resultado do teste.
+
 ## Problemas comuns
 
 | Sintoma | O que fazer |
