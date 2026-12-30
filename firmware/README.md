@@ -4,7 +4,13 @@ Projeto PlatformIO (ESP-IDF) para o ESP32: rede WiFi, `http://192.168.4.1/ca.crt
 
 ## Compilar e gravar
 
-Os comandos são para PowerShell, no Windows, e rodam a partir da raiz do repositório.
+Siga a seção do seu sistema: [Windows](#windows) ou [Linux](#linux). Os comandos rodam a partir da raiz do repositório.
+
+A CA fica em `tools/ca/` e os arquivos do ESP32 em `firmware/certs/`, ambos fora do Git. Guarde `tools/ca/`: com uma CA nova, o celular precisa instalar o certificado outra vez. Para usar a mesma CA em outro computador, copie essa pasta antes de gerar os certificados. O certificado do servidor vale 825 dias; para renovar, gere de novo e grave o firmware.
+
+## Windows
+
+Comandos para PowerShell.
 
 ### Pré-requisitos
 
@@ -31,8 +37,6 @@ Edite `firmware\src\config.h` e defina `WIFI_AP_PASSWORD`, com 8 a 63 caracteres
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\gen-certs.ps1
 ```
-
-O script cria a CA em `tools\ca\` e os arquivos do ESP32 em `firmware\certs\`. Ambas as pastas ficam fora do Git. Guarde `tools\ca\`: com uma CA nova, o celular precisa instalar o certificado outra vez. Para renovar o certificado do servidor (vale 825 dias), rode o script de novo e grave o firmware.
 
 ### 3. Compilar
 
@@ -66,12 +70,70 @@ pio device monitor -d firmware --port COM16
 
 A velocidade (115200) vem do `platformio.ini`. Saia com `Ctrl+C`.
 
-### Problemas comuns
+## Linux
+
+Comandos para Bash.
+
+### Pré-requisitos
+
+- [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). O `tools/build.sh` o encontra no `PATH` ou em `~/.platformio/penv/bin`. O ESP-IDF e o compilador são baixados na primeira compilação, que precisa de internet e demora mais.
+- `git`, `openssl` (1.1.1 ou mais novo) e o módulo `venv` do Python. No Ubuntu e no Debian:
+
+  ```bash
+  sudo apt install git openssl python3-venv
+  ```
+
+- ESP32 original ligado por um cabo USB de dados.
+- Permissão para usar a porta serial. Rode o comando abaixo e entre de novo na sessão (no Arch o grupo é `uucp`):
+
+  ```bash
+  sudo usermod -aG dialout "$USER"
+  ```
+
+### 1. Configurar o WiFi (só na primeira vez)
+
+```bash
+cp firmware/src/config.example.h firmware/src/config.h
+```
+
+Edite `firmware/src/config.h` e defina `WIFI_AP_PASSWORD`, com 8 a 63 caracteres. Sem isso a compilação falha.
+
+### 2. Gerar os certificados (só na primeira vez)
+
+```bash
+tools/gen-certs.sh
+```
+
+### 3. Compilar
+
+```bash
+tools/build.sh
+```
+
+Termina com `SUCCESS`. Este passo não precisa da placa.
+
+### 4. Gravar no ESP32
+
+```bash
+tools/build.sh upload /dev/ttyUSB0
+```
+
+A porta costuma ser `/dev/ttyUSB0` ou `/dev/ttyACM0`; liste com `ls /dev/ttyUSB* /dev/ttyACM*`. Sem informar a porta, o PlatformIO tenta detectá-la. O comando recompila o que mudou antes de gravar.
+
+### 5. Acompanhar o log serial
+
+```bash
+tools/build.sh monitor /dev/ttyUSB0
+```
+
+A velocidade (115200) vem do `platformio.ini`. Saia com `Ctrl+C`.
+
+## Problemas comuns
 
 | Sintoma | O que fazer |
 |---|---|
 | `Failed to connect to ESP32` ao gravar | Segure o botão `BOOT` da placa quando aparecer `Connecting...` e solte quando a gravação começar. |
-| Porta ocupada ou acesso negado | Feche o monitor serial e outros programas que usem a porta. |
+| Porta ocupada ou acesso negado | Feche o monitor serial e outros programas que usem a porta. No Linux, confira o grupo `dialout`. |
 | `Defina WIFI_AP_PASSWORD` | Revise a senha no `config.h` (passo 1). |
 | Erro sobre `certs/ca.crt` ou `server.key` | Gere os certificados (passo 2). |
-| Mudança no `sdkconfig.defaults` sem efeito | Apague `firmware\sdkconfig.esp32dev` e compile de novo. |
+| Mudança no `sdkconfig.defaults` sem efeito | Apague `firmware/sdkconfig.esp32dev` e compile de novo. |
