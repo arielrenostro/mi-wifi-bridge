@@ -128,17 +128,57 @@ tools/build.sh monitor /dev/ttyUSB0
 
 A velocidade (115200) vem do `platformio.ini`. Saia com `Ctrl+C`.
 
-## Instalar o certificado no iPhone
+## Configurar a CA nos aparelhos
 
-Faça uma vez em cada aparelho, e de novo se a CA mudar.
+O certificado do ESP32 é assinado por uma CA local, que nenhum aparelho conhece. Sem instalá-la como confiável, o navegador mostra o aviso de conexão não segura. Faça isso uma vez em cada celular ou computador, e de novo se a CA mudar.
 
-1. Conecte o iPhone à rede WiFi do ESP32.
-2. No Safari, abra `http://192.168.4.1/ca.crt` (com `http`) e permita o download do perfil.
-3. Em **Ajustes**, toque em **Perfil Baixado** (ou em **Geral > VPN e Gerenciamento de Dispositivo**) e instale o perfil.
-4. Em **Ajustes > Geral > Sobre > Ajustes de Confiança de Certificado**, ligue a chave de **mi-wifi-bridge CA**. Sem este passo, o perfil fica instalado, mas o iPhone não confia na CA para HTTPS.
-5. Abra `https://192.168.4.1` no Safari. A página deve mostrar `mi-wifi-bridge: certificado aceito.` sem nenhum aviso.
+Em todos os sistemas:
 
-Se você já tinha aceitado o aviso de conexão não segura, apague antes os dados do site em **Ajustes > Safari > Avançado > Dados dos Sites**, para que a exceção não esconda o resultado do teste.
+1. Conecte o aparelho à rede WiFi do ESP32.
+2. Baixe a CA em `http://192.168.4.1/ca.crt` (com `http`). O arquivo se chama `mi-wifi-bridge-ca.crt`.
+3. Instale a CA como confiável, seguindo a subseção do seu sistema.
+4. Feche e abra o navegador e acesse `https://192.168.4.1`. A página deve mostrar `mi-wifi-bridge: certificado aceito.` sem nenhum aviso.
+
+Se você já tinha aceitado o aviso de conexão não segura, apague antes os dados do site no navegador, para que a exceção não esconda o resultado do teste.
+
+Os nomes dos menus mudam conforme a versão do sistema.
+
+### iPhone e iPad
+
+1. Baixe a CA pelo Safari e permita o download do perfil.
+2. Em **Ajustes**, toque em **Perfil Baixado** (ou em **Geral > VPN e Gerenciamento de Dispositivo**) e instale o perfil.
+3. Em **Ajustes > Geral > Sobre > Ajustes de Confiança de Certificado**, ligue a chave de **mi-wifi-bridge CA**. Sem este passo, o perfil fica instalado, mas o sistema não confia na CA para HTTPS.
+
+Para apagar uma exceção já aceita, use **Ajustes > Safari > Avançado > Dados dos Sites**.
+
+### Android
+
+1. Baixe a CA.
+2. Em **Configurações**, procure por **Certificado CA**. O caminho costuma ser **Segurança > Criptografia e credenciais > Instalar um certificado > Certificado CA**.
+3. Confirme o aviso e escolha o arquivo baixado.
+
+O Android exige um bloqueio de tela para instalar certificados em algumas versões. O Firefox para Android não usa as CAs instaladas pelo usuário por padrão; use o Chrome.
+
+### Windows
+
+Na pasta do arquivo baixado, rode no PowerShell e confirme o aviso:
+
+```powershell
+certutil -user -addstore Root mi-wifi-bridge-ca.crt
+```
+
+Vale para o Chrome e o Edge, só para o seu usuário. No Firefox, se o aviso continuar, importe o arquivo em **Configurações > Privacidade e segurança > Certificados > Ver certificados > Autoridades**, marcando a confiança para sites.
+
+### Linux
+
+O Chrome e o Chromium usam o banco de certificados do usuário. Na pasta do arquivo baixado (no Ubuntu e no Debian, o `certutil` vem do pacote `libnss3-tools`):
+
+```bash
+mkdir -p ~/.pki/nssdb
+certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "mi-wifi-bridge CA" -i mi-wifi-bridge-ca.crt
+```
+
+No Firefox, importe o arquivo pelo mesmo caminho indicado em [Windows](#windows-1).
 
 ## Problemas comuns
 
